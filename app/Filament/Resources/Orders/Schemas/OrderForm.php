@@ -16,9 +16,10 @@ class OrderForm
             ->components([
                 TextInput::make('order_number')
                     ->required(),
-                Select::make('customer_id')
-                    ->relationship('customer', 'name')
-                    ->required(),
+        Select::make('customer_id')
+            ->relationship('customer', 'name')
+            ->required()
+            ->searchable(),
                 Select::make('status')
                     ->options(OrderStatus::class)
                     ->default('pending')
@@ -26,6 +27,7 @@ class OrderForm
                 TextInput::make('total')
                     ->required()
                     ->numeric()
+                    ->prefix('EGP')
                     ->default(0.0),
                 DateTimePicker::make('ordered_at'),
             ]);
