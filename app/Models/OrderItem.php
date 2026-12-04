@@ -13,10 +13,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * changes in the catalog do not alter historical orders.
  * The subtotal is computed on the fly, not stored.
  *
- * @property int    $id
- * @property int    $order_id
- * @property int    $product_id
- * @property int    $quantity
+ * @property int $id
+ * @property int $order_id
+ * @property int $product_id
+ * @property int $quantity
  * @property string $unit_price Decimal(10,2) price snapshot
  */
 class OrderItem extends Model
@@ -41,6 +41,16 @@ class OrderItem extends Model
     protected $casts = [
         'unit_price' => 'decimal:2',
     ];
+
+    /**
+     * Keep the parent order total (and its open invoice amount) in sync
+     * whenever a line item is added, changed or removed.
+     */
+    protected static function booted(): void
+    {
+        static::saved(fn (OrderItem $item) => $item->order->recalculateTotal());
+        static::deleted(fn (OrderItem $item) => $item->order->recalculateTotal());
+    }
 
     /**
      * Get the order this line item belongs to.

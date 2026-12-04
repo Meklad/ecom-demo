@@ -17,6 +17,15 @@ enum InvoiceStatus: string
         };
     }
 
+    /**
+     * Whether this status ends the invoice's lifecycle, after which the
+     * invoice can no longer be modified.
+     */
+    public function isFinal(): bool
+    {
+        return $this === self::Paid;
+    }
+
     public function color(): string
     {
         return match ($this) {

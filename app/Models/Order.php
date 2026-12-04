@@ -2,11 +2,12 @@
 
 namespace App\Models;
 
+use App\Enums\OrderStatus;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
-use App\Enums\OrderStatus;
 
 /**
  * Class Order
@@ -16,12 +17,12 @@ use App\Enums\OrderStatus;
  * directly by user input. The status column is a plain string
  * in the DB, cast to the OrderStatus backed enum here.
  *
- * @property int          $id
- * @property string       $order_number Unique, e.g. "ORD-2026-0001"
- * @property int          $customer_id
- * @property OrderStatus  $status
- * @property string       $total        Decimal(10,2), recalculated from items
- * @property \Carbon\Carbon|null $ordered_at
+ * @property int $id
+ * @property string $order_number Unique, e.g. "ORD-2026-0001"
+ * @property int $customer_id
+ * @property OrderStatus $status
+ * @property string $total Decimal(10,2), recalculated from items
+ * @property Carbon|null $ordered_at
  */
 class Order extends Model
 {
@@ -73,10 +74,21 @@ class Order extends Model
     }
 
     /**
+     * Whether the order has reached a final status (shipped or cancelled)
+     * and must no longer be modified.
+     */
+    public function isLocked(): bool
+    {
+        return $this->status->isFinal();
+    }
+
+    /**
      * Recalculate the order total from its items and persist it.
      *
      * Called after items are created or modified; keeps the
-     * denormalized "total" column consistent with the items.
+     * denormalized "total" column consistent with the items. An
+     * invoice that is not yet paid follows the new total; a paid
+     * invoice keeps the amount that was billed.
      */
     public function recalculateTotal(): void
     {
@@ -85,5 +97,11 @@ class Order extends Model
                 fn (OrderItem $item) => $item->quantity * $item->unit_price
             ),
         ]);
+
+        $invoice = $this->invoice()->first();
+
+        if ($invoice && ! $invoice->isLocked()) {
+            $invoice->update(['amount' => $this->total]);
+        }
     }
 }

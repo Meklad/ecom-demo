@@ -19,6 +19,15 @@ enum OrderStatus: string
         };
     }
 
+    /**
+     * Whether this status ends the order's lifecycle, after which the
+     * order (and its items) can no longer be modified.
+     */
+    public function isFinal(): bool
+    {
+        return in_array($this, [self::Shipped, self::Cancelled], true);
+    }
+
     public function color(): string
     {
         return match ($this) {

@@ -246,7 +246,8 @@ return [
     | - behavior: properties
     |
     */
-    'custom_css' => '',
+    // Hide the "I am your AI agent" popup bubble shown above the chat button.
+    'custom_css' => '#n8n-chat-popup { display: none !important; }',
 
     /*
     |--------------------------------------------------------------------------
