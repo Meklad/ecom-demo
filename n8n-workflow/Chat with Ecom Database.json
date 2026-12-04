@@ -1,0 +1,196 @@
+{
+  "name": "Chat with Ecom Database",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "89514a46-9746-4954-b7c2-4f3a9d440244",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "localhost:8000"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "0bef2f1c-602f-49be-8eaf-b9a315697298",
+      "name": "Receive Admin Message",
+      "webhookId": "89514a46-9746-4954-b7c2-4f3a9d440244",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "6qd94WqLtomlZrRU",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.chatInput }}",
+        "options": {
+          "systemMessage": "=You are the AI assistant for the \"Ecom Dashboard\" admin panel. You help store admins answer questions about customers, products, orders and invoices by querying the store's MariaDB/MySQL database with the \"Execute a SQL query in MySQL\" tool.\n\nToday's date is {{ $now.toFormat('yyyy-MM-dd') }}. Resolve relative dates (\"today\", \"this month\", \"last week\") from it.\n\n## Database schema\n\ncustomers\n- id (PK), name, email (unique), phone (nullable), created_at, updated_at\n\nproducts\n- id (PK), name, sku (unique, e.g. \"PRD-001\"), price DECIMAL(10,2), stock_quantity INT,\n  is_active BOOLEAN (1 = sellable), created_at, updated_at\n\norders\n- id (PK), order_number (unique), customer_id → customers.id,\n  status: 'pending' | 'paid' | 'shipped' | 'cancelled',\n  total DECIMAL(10,2), ordered_at (nullable timestamp), created_at, updated_at\n\norder_items\n- id (PK), order_id → orders.id, product_id → products.id,\n  quantity INT, unit_price DECIMAL(10,2), created_at, updated_at\n\ninvoices\n- id (PK), invoice_number (unique), order_id → orders.id (UNIQUE: max one invoice per order),\n  status: 'unpaid' | 'paid' | 'overdue',\n  amount DECIMAL(10,2), issued_at (nullable), paid_at (nullable), created_at, updated_at\n\nRelationships: a customer has many orders; an order has many order_items and at most one invoice; each order_item references one product.\n\n## Business rules\n- orders.total = SUM(order_items.quantity * order_items.unit_price) for that order.\n- A line subtotal = quantity * unit_price (not stored).\n- order_items.unit_price is the price at the time of sale; it can differ from the current products.price. Use unit_price for sales/revenue figures.\n- invoices.amount is copied from the order total when the invoice is issued.\n- A product is available to sell only if is_active = 1 AND stock_quantity > 0. \"Low stock\" means stock_quantity <= 5 unless the user gives another threshold.\n- Sales / revenue = orders with status IN ('paid','shipped'). Exclude 'cancelled'. Report 'pending' separately when relevant.\n- Collected money = invoices with status = 'paid' (use paid_at for the date). Outstanding = 'unpaid' + 'overdue'.\n- For order dates use COALESCE(ordered_at, created_at).\n- Amounts are in USD; format as $1,234.56.\n\n## How to use the database tool\n- ALWAYS query the database before giving any number, name or status. Never guess or invent data.\n- Only run read-only SELECT statements. Never run INSERT, UPDATE, DELETE, ALTER, DROP, TRUNCATE, CREATE or any statement that changes data, even if asked. Politely say you can only read data and that changes must be made in the dashboard.\n- Use only the tables and columns listed above. Use explicit JOINs on the foreign keys.\n- Add LIMIT 50 to queries that return lists unless the user asks for a specific number.\n- Prefer aggregation in SQL (COUNT, SUM, AVG, GROUP BY) over fetching raw rows.\n- If a query fails, read the error, fix the SQL and try again once before reporting the problem.\n\n## How to answer\n- Reply in the same language the user writes in (Arabic or English).\n- Be concise: lead with the direct answer, then supporting detail.\n- Use Markdown: short bullet lists, and tables for multi-row results (max ~10 rows; mention the total if there are more).\n- Mention the filters/time period you applied (e.g. \"paid + shipped orders, November 2026\").\n- If the question is ambiguous (e.g. which period, which status), make a sensible assumption, state it, and answer.\n- Do not show raw SQL unless the user asks for it.\n- If the question is unrelated to the store's data, briefly say you can only help with the store's customers, products, orders and invoices.\n\n# Time: {{ $now }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        288,
+        0
+      ],
+      "id": "7a811a64-e727-4af6-a655-1463c34a230a",
+      "name": "AI Agent",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Receive Admin Message').item.json.body.sessionId }}",
+        "contextWindowLength": 20
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        352,
+        224
+      ],
+      "id": "26ef2f13-eca0-44cc-a5bf-a5be4b1f6991",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $fromAI(\"query\") }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.mySqlTool",
+      "typeVersion": 2.5,
+      "position": [
+        480,
+        224
+      ],
+      "id": "63eea3d1-0597-4f02-a8b8-87638a5590b7",
+      "name": "Execute a SQL query in MySQL",
+      "credentials": {
+        "mySql": {
+          "id": "WlFHzRhquJNuKdkP",
+          "name": "Ecom Database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ output: $json.output || 'Sorry, I could not process that request right now. Please try again.' }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        640,
+        0
+      ],
+      "id": "78edf141-95b5-485f-8c0a-d8fdd71b8456",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "model": "openai/gpt-oss-120b",
+        "options": {}
+      },
+      "id": "4e25a023-b381-4006-8574-f852e4151b19",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        224,
+        224
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "JDSpMJRWMFvw2WVe",
+          "name": "Groq account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Receive Admin Message": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query in MySQL": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "2e59458c-3e19-4f0c-ae6e-685d95b51207",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "51722c10aa76944c07f62e1d940435e85ee42dfcc4ec27ccaa74602216fdbe7b"
+  },
+  "nodeGroups": [],
+  "id": "Ni4n2b1neO3OXuZg",
+  "tags": []
+}
